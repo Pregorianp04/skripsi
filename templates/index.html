@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LaptopRec</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+
+<body>
+
+<!-- NAVBAR -->
+<nav class="navbar">
+    <div class="logo">LaptopRec</div>
+    <ul class="nav-links">
+        <li><a href="#home">Home</a></li>
+        <li><a href="#recommendation">Recommendation</a></li>
+        <li><a href="#about">About</a></li>
+    </ul>
+</nav>
+
+<!-- HERO -->
+<section class="hero" id="home">
+    <div class="hero-content">
+        <h2>Sistem Rekomendasi Laptop dan PC</h2>
+        <p>Menggunakan Metode Hybrid Simple Additive Weighting (SAW) dan Content Based Filtering (CBF)</p>
+        <a href="#recommendation" class="btn-primary">Mulai Rekomendasi</a>
+    </div>
+</section>
+
+<!-- STATISTIK -->
+<section class="stats">
+    <div class="stat-card">
+        <h2>1000</h2>
+        <p>Total Dataset</p>
+    </div>
+    <div class="stat-card">
+        <h2>688</h2>
+        <p>Laptop</p>
+    </div>
+    <div class="stat-card">
+        <h2>312</h2>
+        <p>PC</p>
+    </div>
+    <div class="stat-card">
+        <h2>SAW-CBF</h2>
+        <p>Hybrid Method</p>
+    </div>
+</section>
+
+<!-- FORM -->
+<section id="recommendation" class="recommendation-section">
+
+    <h2>Cari Laptop Sesuai Kebutuhan</h2>
+
+    <form method="POST" class="recommendation-form" id="rec-form">
+
+        <div class="spec-grid">
+
+            <div class="form-group">
+                <label>Processor</label>
+                <select name="processor">
+                    <option value="">-- Semua Processor --</option>
+                    {% for item in processor_list %}
+                    <option value="{{ item }}">{{ item }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label>RAM Range (GB)</label>
+                <select name="ram_range">
+                    <option value="">-- Semua RAM --</option>
+                    {% for item in ram_range_list %}
+                    <option value="{{ item }}">{{ item }} GB</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label>Storage Type</label>
+                <select name="storage_type">
+                    <option value="">-- Semua Storage Type --</option>
+                    {% for item in storage_type_list %}
+                    <option value="{{ item }}">{{ item }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label>Storage Range (GB)</label>
+                <select name="storage_range">
+                    <option value="">-- Semua Storage --</option>
+                    {% for item in storage_range_list %}
+                    <option value="{{ item }}">{{ item }} GB</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="form-group full-width">
+                <label>Budget Maksimal (Rp)</label>
+                <input type="number" name="budget" placeholder="Contoh: 15000000">
+            </div>
+
+        </div>
+
+        <button type="submit" class="submit-btn">Cari Rekomendasi</button>
+
+    </form>
+
+</section>
+
+<!-- HASIL -->
+{% if recommendations %}
+<section class="result-section">
+
+    <h2>Top 10 Rekomendasi</h2>
+
+    <div class="weights-used">
+        <span class="weights-label">Bobot yang digunakan:</span>
+        <span class="weight-chip saw">SAW 60%</span>
+        <span class="weight-chip cbf">CBF 40%</span>
+    </div>
+
+    <div class="card-container">
+        {% for item in recommendations %}
+        <div class="result-card">
+            <div class="badge">Rank #{{ item.Rank }}</div>
+            <h3>{{ item.Product }}</h3>
+            <p><strong>Processor:</strong> {{ item.Processor_Group }}</p>
+            <p><strong>RAM:</strong> {{ item.RAM }} GB</p>
+            <p><strong>Storage:</strong> {{ item.Storage_Size }} GB {{ item.Storage_Type }}</p>
+            <p><strong>Harga:</strong> Rp {{ "{:,.0f}".format(item.Price) }}</p>
+            <div class="score-row">
+                <span class="score-chip">SAW: {{ "%.4f"|format(item.SAW_Score) }}</span>
+                <span class="score-chip">CBF: {{ "%.4f"|format(item.CBF_Score) }}</span>
+                <span class="score-chip">Hybrid: {{ "%.4f"|format(item.Hybrid_Score) }}</span>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+
+</section>
+{% endif %}
+
+<!-- RATING -->
+<section class="rating-section">
+    <h2>Berikan Penilaian</h2>
+    <div class="stars">★★★★★</div>
+    <p>Masukan pengguna membantu meningkatkan kualitas rekomendasi.</p>
+</section>
+
+<!-- FOOTER -->
+<footer id="about">
+    <h3>LaptopRec</h3>
+    <p>Sistem Rekomendasi Laptop dan PC Menggunakan Hybrid SAW-CBF</p>
+    <p>Universitas Airlangga</p>
+</footer>
+
+</body>
+</html>
