@@ -12,10 +12,17 @@
 <!-- NAVBAR -->
 <nav class="navbar">
     <div class="logo">LaptopRec</div>
-    <ul class="nav-links">
+        <ul class="nav-links">
         <li><a href="#home">Home</a></li>
         <li><a href="#recommendation">Recommendation</a></li>
         <li><a href="#about">About</a></li>
+        {% if user %}
+            <li style="color: #ffffff; font-weight: 600;">👤 {{ user }}</li>
+            <li><a href="{{ url_for('logout') }}">Logout</a></li>
+        {% else %}
+            <li><a href="{{ url_for('login') }}">Login</a></li>
+            <li><a href="{{ url_for('register') }}">Register</a></li>
+        {% endif %}
     </ul>
 </nav>
 
@@ -144,17 +151,16 @@
 {% endif %}
 
 <!-- RATING -->
-<section class="rating-section">
+<!-- <section class="rating-section">
     <h2>Berikan Penilaian</h2>
     <div class="stars">★★★★★</div>
     <p>Masukan pengguna membantu meningkatkan kualitas rekomendasi.</p>
 </section>
+-->
 
 <!-- FOOTER -->
 <footer id="about">
-    <h3>LaptopRec</h3>
-    <p>Sistem Rekomendasi Laptop dan PC Menggunakan Hybrid SAW-CBF</p>
-    <p>Universitas Airlangga</p>
+    <h3> © 2026 LaptopRec | Pregorian Purwacahyani</h3>
 </footer>
 
 </body>

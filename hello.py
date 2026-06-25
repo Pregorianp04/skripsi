@@ -1,8 +1,11 @@
-from flask import Flask, render_template, request
+from flask import Flask, render_template, request, redirect, url_for, session, flash
 import pandas as pd
 import numpy as np
+import sqlite3
+from werkzeug.security import generate_password_hash, check_password_hash
 
 app = Flask(__name__)
+app.secret_key = "laptoproc_secret_key_2024"
 
 # =====================================
 # SCORING
@@ -24,23 +27,22 @@ processor_score = {
 storage_score = {'HDD': 1, 'SSD': 2}
 
 # =====================================
-# LOAD & PREPARE DATASET
+# LOAD & PREPARE DATASET DARI SQLITE
 # =====================================
 
-url_dataset = "https://drive.google.com/uc?id=1Ohn17wKVcz_0edNkbjFV_Z5ahuq8V6yr"
-df = pd.read_csv(url_dataset)
+DB_PATH = "database.db"
 
-# Konversi ke nilai numerik kriteria
+conn = sqlite3.connect(DB_PATH)
+df = pd.read_sql_query("SELECT * FROM laptops", conn)
+conn.close()
+
 df['C1'] = pd.to_numeric(df['Price'], errors='coerce')
 df['C2'] = df['Processor_Group'].map(processor_score)
 df['C3'] = df['RAM'].astype(str).str.extract(r'(\d+)')[0].astype(float)
 df['C4'] = df['Storage_Type'].map(storage_score)
 df['C5'] = pd.to_numeric(df['Storage_Size'], errors='coerce')
-
-# Hapus baris yang ada nilai kosong di kriteria
 df = df.dropna(subset=['C1', 'C2', 'C3', 'C4', 'C5'])
 
-# Simpan nilai referensi dari SELURUH dataset untuk normalisasi SAW
 C1_MIN = df['C1'].min()
 C2_MAX = df['C2'].max()
 C3_MAX = df['C3'].max()
@@ -51,35 +53,33 @@ C5_MAX = df['C5'].max()
 # DROPDOWN DATA
 # =====================================
 
-processor_list = sorted(df['Processor_Group'].dropna().unique())
-storage_type_list = sorted(df['Storage_Type'].dropna().unique())
-ram_range_list  = ["4-8", "8-16", "16-32", "32+"]
+processor_list     = sorted(df['Processor_Group'].dropna().unique())
+storage_type_list  = sorted(df['Storage_Type'].dropna().unique())
+ram_range_list     = ["4-8", "8-16", "16-32", "32+"]
 storage_range_list = ["256-512", "512-1024", "1024+"]
 
 RAM_MAP     = {"4-8": 8,   "8-16": 16,   "16-32": 32,  "32+": 64}
 STORAGE_MAP = {"256-512": 512, "512-1024": 1024, "1024+": 2048}
 
-# =====================================
-# BOBOT SAW (dari jurnal)
-# C1 Harga   : 0.28 (cost)
-# C2 Processor: 0.22 (benefit)
-# C3 RAM      : 0.17 (benefit)
-# C4 Stor.Type: 0.17 (benefit)
-# C5 Stor.Size: 0.16 (benefit)
-# =====================================
-
 W = np.array([0.28, 0.22, 0.17, 0.17, 0.16])
 
 # =====================================
-# FUNGSI SAW — dihitung dinamis
-# Normalisasi pakai referensi seluruh dataset
-# agar perbandingan antar laptop tetap valid
+# HELPER DATABASE
+# =====================================
+
+def get_db():
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+# =====================================
+# FUNGSI SAW
 # =====================================
 
 def hitung_saw(data):
     d = data.copy()
-    r1 = C1_MIN / d['C1']      # cost  : min/xij
-    r2 = d['C2'] / C2_MAX      # benefit: xij/max
+    r1 = C1_MIN / d['C1']
+    r2 = d['C2'] / C2_MAX
     r3 = d['C3'] / C3_MAX
     r4 = d['C4'] / C4_MAX
     r5 = d['C5'] / C5_MAX
@@ -87,32 +87,20 @@ def hitung_saw(data):
     return d
 
 # =====================================
-# FUNGSI CBF — Euclidean distance
-#
-# Hanya fitur yang user pilih yang dihitung.
-# Fitur yang tidak dipilih diabaikan sepenuhnya.
-#
-# CBF_Score = 1 / (1 + euclidean_distance)
-# → laptop paling mirip preferensi user → skor mendekati 1
-# → laptop jauh dari preferensi user    → skor mendekati 0
+# FUNGSI CBF
 # =====================================
 
 def hitung_cbf(data, user_prefs):
     d = data.copy()
-
-    # Tidak ada preferensi yang dipilih → semua laptop skor netral
     if not user_prefs:
         d['CBF_Score'] = 1.0
         return d
-
     max_map = {'C2': C2_MAX, 'C3': C3_MAX, 'C4': C4_MAX, 'C5': C5_MAX}
-
     squared_dist = np.zeros(len(d))
     for feat, user_val in user_prefs.items():
         item_norm = d[feat].values / max_map[feat]
         user_norm = user_val / max_map[feat]
         squared_dist += (item_norm - user_norm) ** 2
-
     distance = np.sqrt(squared_dist)
     d['CBF_Score'] = 1 / (1 + distance)
     return d
@@ -124,24 +112,15 @@ def hitung_cbf(data, user_prefs):
 def recommend_laptop(processor=None, storage_type=None,
                      ram_range=None, storage_range=None, budget=None):
     data = df.copy()
-
-    # Hard filter: hanya budget (constraint nyata, bukan preferensi)
     if budget:
         try:
             budget_val = int(float(budget))
             data = data[data['C1'] <= budget_val]
         except (ValueError, TypeError):
             pass
-
     if len(data) == 0:
         return []
-
-    # SAW — menilai performa objektif berdasarkan bobot kriteria
     data = hitung_saw(data)
-
-    # User profile untuk CBF — hanya dari input yang diisi user
-    # Fitur yang tidak diisi TIDAK dimasukkan ke perhitungan CBF
-    # sehingga tidak mempengaruhi hasil ranking
     user_prefs = {}
     if processor and processor in processor_score:
         user_prefs['C2'] = processor_score[processor]
@@ -151,40 +130,30 @@ def recommend_laptop(processor=None, storage_type=None,
         user_prefs['C4'] = storage_score[storage_type]
     if storage_range and storage_range in STORAGE_MAP:
         user_prefs['C5'] = STORAGE_MAP[storage_range]
-
-    # CBF — mengukur kedekatan laptop dengan preferensi user
     data = hitung_cbf(data, user_prefs)
-
-    # Hybrid Score: SAW 60% + CBF 40%
     data['Hybrid_Score'] = 0.6 * data['SAW_Score'] + 0.4 * data['CBF_Score']
-
     hasil = (
-        data
-        .sort_values('Hybrid_Score', ascending=False)
-        .head(10)
-        .reset_index(drop=True)
+        data.sort_values('Hybrid_Score', ascending=False)
+        .head(10).reset_index(drop=True)
     )
     hasil['Rank'] = hasil.index + 1
-
     return hasil.to_dict(orient='records')
 
 # =====================================
-# ROUTE
+# ROUTE UTAMA
 # =====================================
 
 @app.route("/", methods=["GET", "POST"])
 def index():
     recommendations = []
-
     if request.method == "POST":
         recommendations = recommend_laptop(
-            processor    = request.form.get("processor") or None,
-            storage_type = request.form.get("storage_type") or None,
-            ram_range    = request.form.get("ram_range") or None,
-            storage_range= request.form.get("storage_range") or None,
-            budget       = request.form.get("budget") or None,
+            processor     = request.form.get("processor")     or None,
+            storage_type  = request.form.get("storage_type")  or None,
+            ram_range     = request.form.get("ram_range")     or None,
+            storage_range = request.form.get("storage_range") or None,
+            budget        = request.form.get("budget")        or None,
         )
-
     return render_template(
         "index.html",
         processor_list     = processor_list,
@@ -192,7 +161,76 @@ def index():
         ram_range_list     = ram_range_list,
         storage_range_list = storage_range_list,
         recommendations    = recommendations,
+        user               = session.get("username"),
     )
 
+# =====================================
+# ROUTE REGISTER
+# =====================================
+
+@app.route("/register", methods=["GET", "POST"])
+def register():
+    if request.method == "POST":
+        username = request.form.get("username", "").strip()
+        password = request.form.get("password", "").strip()
+
+        if not username or not password:
+            flash("Username dan password wajib diisi.", "error")
+            return render_template("register.html")
+
+        hashed = generate_password_hash(password, method='pbkdf2:sha256')
+        try:
+            conn = get_db()
+            conn.execute("INSERT INTO users (username, password) VALUES (?, ?)",
+                         (username, hashed))
+            conn.commit()
+            conn.close()
+            flash("Registrasi berhasil! Silakan login.", "success")
+            return redirect(url_for("login"))
+        except sqlite3.IntegrityError:
+            flash("Username sudah digunakan.", "error")
+            return render_template("register.html")
+
+    return render_template("register.html")
+
+# =====================================
+# ROUTE LOGIN
+# =====================================
+
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    if request.method == "POST":
+        username = request.form.get("username", "").strip()
+        password = request.form.get("password", "").strip()
+
+        conn = get_db()
+        user = conn.execute("SELECT * FROM users WHERE username = ?",
+                            (username,)).fetchone()
+        conn.close()
+
+        if user and check_password_hash(user["password"], password):
+            session["user_id"]  = user["id"]
+            session["username"] = user["username"]
+            flash(f"Selamat datang, {username}!", "success")
+            return redirect(url_for("index"))
+        else:
+            flash("Username atau password salah.", "error")
+
+    return render_template("login.html")
+
+# =====================================
+# ROUTE LOGOUT
+# =====================================
+
+@app.route("/logout")
+def logout():
+    session.clear()
+    flash("Kamu telah logout.", "info")
+    return redirect(url_for("index"))
+
+# =====================================
+# MAIN
+# =====================================
+
 if __name__ == "__main__":
-    app.run(debug=True)
+    app.run(debug=True, host='0.0.0.0', port=5001)

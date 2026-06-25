@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Register — LaptopRec</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <style>
+        .auth-section {
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: var(--bg);
+            padding-top: 75px;
+        }
+        .auth-card {
+            background: white;
+            padding: 40px;
+            border-radius: 20px;
+            box-shadow: 0 8px 30px rgba(0,0,0,.08);
+            width: 100%;
+            max-width: 420px;
+        }
+        .auth-card h2 {
+            text-align: center;
+            margin-bottom: 28px;
+            font-size: 26px;
+            color: var(--navy);
+        }
+        .auth-card .form-group {
+            margin-bottom: 18px;
+        }
+        .auth-card .form-group label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: 600;
+            font-size: 14px;
+        }
+        .auth-card .form-group input {
+            width: 100%;
+            padding: 13px 15px;
+            border: 1.5px solid var(--border);
+            border-radius: 10px;
+            font-size: 14px;
+            font-family: 'Poppins', sans-serif;
+            outline: none;
+            transition: border-color .2s;
+        }
+        .auth-card .form-group input:focus {
+            border-color: #93C5FD;
+        }
+        .auth-btn {
+            width: 100%;
+            padding: 14px;
+            background: var(--blue);
+            color: white;
+            border: none;
+            border-radius: 12px;
+            font-size: 15px;
+            font-weight: 600;
+            font-family: 'Poppins', sans-serif;
+            cursor: pointer;
+            transition: .3s;
+            margin-top: 8px;
+        }
+        .auth-btn:hover { background: #1D4ED8; }
+        .auth-link {
+            text-align: center;
+            margin-top: 18px;
+            font-size: 13px;
+            color: var(--gray);
+        }
+        .auth-link a { color: var(--blue); font-weight: 600; text-decoration: none; }
+        .flash-msg {
+            padding: 10px 15px;
+            border-radius: 8px;
+            margin-bottom: 18px;
+            font-size: 13px;
+            font-weight: 500;
+        }
+        .flash-msg.error   { background: #FEE2E2; color: #991B1B; }
+        .flash-msg.success { background: #D1FAE5; color: #065F46; }
+    </style>
+</head>
+<body>
+
+<nav class="navbar">
+    <div class="logo">LaptopRec</div>
+    <ul class="nav-links">
+        <li><a href="{{ url_for('index') }}">Home</a></li>
+        <li><a href="{{ url_for('login') }}">Login</a></li>
+    </ul>
+</nav>
+
+<section class="auth-section">
+    <div class="auth-card">
+        <h2>Daftar Akun</h2>
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% for category, message in messages %}
+                <div class="flash-msg {{ category }}">{{ message }}</div>
+            {% endfor %}
+        {% endwith %}
+
+        <form method="POST">
+            <div class="form-group">
+                <label>Username</label>
+                <input type="text" name="username" placeholder="Buat username" required>
+            </div>
+            <div class="form-group">
+                <label>Password</label>
+                <input type="password" name="password" placeholder="Buat password" required>
+            </div>
+            <button type="submit" class="auth-btn">Daftar</button>
+        </form>
+
+        <div class="auth-link">
+            Sudah punya akun? <a href="{{ url_for('login') }}">Login di sini</a>
+        </div>
+    </div>
+</section>
+
+</body>
+</html>
