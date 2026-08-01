@@ -1,23 +1,57 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="id">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>LaptopRec</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
-</head>
+    <script src="{{ url_for('static', filename='js/index.js') }}" defer></script>
 
+    <!-- ===== CSS PRESET KATEGORI (BARU) ===== -->
+    <style>
+    .kategori-section { margin-bottom: 22px; }
+    .kategori-label {
+        display: block;
+        font-weight: 600;
+        font-size: 13px;
+        margin-bottom: 8px;
+        color: var(--text);
+    }
+    .kategori-sub { font-weight: 400; color: var(--gray); font-size: 11px; }
+    .kategori-btn-group { display: flex; flex-wrap: wrap; gap: 8px; }
+    .kategori-btn {
+        padding: 9px 18px;
+        border: 1.5px solid var(--border);
+        background: white;
+        color: var(--text);
+        border-radius: 999px;
+        font-size: 12.5px;
+        font-weight: 600;
+        font-family: 'Poppins', sans-serif;
+        cursor: pointer;
+        transition: .2s;
+    }
+    .kategori-btn:hover { border-color: #93C5FD; background: #EFF6FF; }
+    .kategori-btn.active {
+        background: var(--blue);
+        border-color: var(--blue);
+        color: white;
+    }
+    .kategori-btn-reset { border-style: dashed; color: var(--gray); }
+    .kategori-hint { font-size: 11.5px; color: #166534; margin-top: 8px; }
+    </style>
+</head>
 <body>
 
 <!-- NAVBAR -->
 <nav class="navbar">
     <div class="logo">LaptopRec</div>
-        <ul class="nav-links">
+    <ul class="nav-links">
         <li><a href="#home">Home</a></li>
-        <li><a href="#recommendation">Recommendation</a></li>
-        <li><a href="#about">About</a></li>
+        <li><a href="#recommendation">Rekomendasi</a></li>
+        <li><a href="#about">Tentang</a></li>
         {% if user %}
-            <li style="color: #ffffff; font-weight: 600;">👤 {{ user }}</li>
+            <li class="nav-user"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg> {{ user }}</li>
             <li><a href="{{ url_for('logout') }}">Logout</a></li>
         {% else %}
             <li><a href="{{ url_for('login') }}">Login</a></li>
@@ -29,16 +63,16 @@
 <!-- HERO -->
 <section class="hero" id="home">
     <div class="hero-content">
-        <h2>Sistem Rekomendasi Laptop dan PC</h2>
-        <p>Menggunakan Metode Hybrid Simple Additive Weighting (SAW) dan Content Based Filtering (CBF)</p>
-        <a href="#recommendation" class="btn-primary">Mulai Rekomendasi</a>
+        <h1>Sistem Rekomendasi<br>Laptop &amp; PC Desktop</h1>
+        <p>Menggunakan Metode Hybrid <strong>SAW</strong> dan <strong>Content-Based Filtering</strong></p>
+        <a href="#recommendation" class="btn-primary">Mulai Rekomendasi →</a>
     </div>
 </section>
 
 <!-- STATISTIK -->
 <section class="stats">
     <div class="stat-card">
-        <h2>1000</h2>
+        <h2>1.000</h2>
         <p>Total Dataset</p>
     </div>
     <div class="stat-card">
@@ -47,39 +81,73 @@
     </div>
     <div class="stat-card">
         <h2>312</h2>
-        <p>PC</p>
+        <p>PC Desktop</p>
     </div>
     <div class="stat-card">
-        <h2>SAW-CBF</h2>
+        <h2>SAW–CBF</h2>
         <p>Hybrid Method</p>
     </div>
 </section>
 
+<!-- FLASH MESSAGES -->
+{% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+    <div class="flash-wrapper">
+        {% for category, message in messages %}
+        <div class="flash flash-{{ category }}">{{ message }}</div>
+        {% endfor %}
+    </div>
+    {% endif %}
+{% endwith %}
+
 <!-- FORM -->
 <section id="recommendation" class="recommendation-section">
-
     <h2>Cari Laptop Sesuai Kebutuhan</h2>
 
     <form method="POST" class="recommendation-form" id="rec-form">
 
-        <div class="spec-grid">
+        <!-- ============================
+             PRESET KATEGORI PENGGUNAAN (BARU)
+        ============================= -->
+        <input type="hidden" name="kategori" id="kategoriInput" value="{{ form_values.kategori }}">
 
+        <div class="kategori-section">
+            <label class="kategori-label">Kategori Penggunaan
+                <span class="kategori-sub">(opsional — otomatis mengisi preferensi &amp; prioritas)</span>
+            </label>
+            <div class="kategori-btn-group" id="kategoriBtnGroup">
+                {% for key, preset in kategori_presets.items() %}
+                <button type="button" class="kategori-btn {% if form_values.kategori == key %}active{% endif %}"
+                        data-kategori="{{ key }}">
+                    {{ preset.label }}
+                </button>
+                {% endfor %}
+                <button type="button" class="kategori-btn kategori-btn-reset" id="kategoriReset">Reset</button>
+            </div>
+            <p class="kategori-hint" id="kategoriHint" style="display:none">
+                Preferensi spesifikasi dan urutan prioritas telah disesuaikan dengan kategori.
+                Kamu tetap bisa mengubahnya secara manual.
+            </p>
+        </div>
+
+        <!-- SPESIFIKASI -->
+        <div class="spec-grid">
             <div class="form-group">
                 <label>Processor</label>
                 <select name="processor">
                     <option value="">-- Semua Processor --</option>
                     {% for item in processor_list %}
-                    <option value="{{ item }}">{{ item }}</option>
+                    <option value="{{ item }}" {% if item == form_values.processor %}selected{% endif %}>{{ item }}</option>
                     {% endfor %}
                 </select>
             </div>
 
             <div class="form-group">
-                <label>RAM Range (GB)</label>
+                <label>RAM (GB)</label>
                 <select name="ram_range">
                     <option value="">-- Semua RAM --</option>
                     {% for item in ram_range_list %}
-                    <option value="{{ item }}">{{ item }} GB</option>
+                    <option value="{{ item }}" {% if item == form_values.ram_range %}selected{% endif %}>{{ item }} GB</option>
                     {% endfor %}
                 </select>
             </div>
@@ -89,79 +157,324 @@
                 <select name="storage_type">
                     <option value="">-- Semua Storage Type --</option>
                     {% for item in storage_type_list %}
-                    <option value="{{ item }}">{{ item }}</option>
+                    <option value="{{ item }}" {% if item == form_values.storage_type %}selected{% endif %}>{{ item }}</option>
                     {% endfor %}
                 </select>
             </div>
 
             <div class="form-group">
-                <label>Storage Range (GB)</label>
+                <label>Kapasitas Storage (GB)</label>
                 <select name="storage_range">
                     <option value="">-- Semua Storage --</option>
                     {% for item in storage_range_list %}
-                    <option value="{{ item }}">{{ item }} GB</option>
+                    <option value="{{ item }}" {% if item == form_values.storage_range %}selected{% endif %}>{{ item }} GB</option>
                     {% endfor %}
                 </select>
             </div>
 
             <div class="form-group full-width">
                 <label>Budget Maksimal (Rp)</label>
-                <input type="number" name="budget" placeholder="Contoh: 15000000">
+                <input type="number" name="budget" value="{{ form_values.budget }}" placeholder="Contoh: 15000000">
             </div>
-
         </div>
+
+        <!-- ============================
+             DRAG & DROP PRIORITAS SAW
+        ============================= -->
+
+        <!-- Hidden inputs — diisi otomatis oleh JS sesuai urutan drag -->
+        <input type="hidden" name="rank_c1" id="rank_c1" value="{{ current_ranks.C1 }}">
+        <input type="hidden" name="rank_c2" id="rank_c2" value="{{ current_ranks.C2 }}">
+        <input type="hidden" name="rank_c3" id="rank_c3" value="{{ current_ranks.C3 }}">
+        <input type="hidden" name="rank_c4" id="rank_c4" value="{{ current_ranks.C4 }}">
+        <input type="hidden" name="rank_c5" id="rank_c5" value="{{ current_ranks.C5 }}">
+
+        <details class="priority-wrapper" {% if bobot_display %}open{% endif %}>
+            <summary class="priority-toggle">
+                <span class="pt-left">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="3"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14M4.93 4.93a10 10 0 0 0 0 14.14"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2"/></svg>
+                    Atur Prioritas Kriteria SAW
+                </span>
+                <span class="toggle-arrow">▾</span>
+            </summary>
+
+            <div class="priority-panel">
+                <p class="priority-hint">Seret kartu untuk mengubah urutan prioritas. Posisi teratas = paling penting.</p>
+
+                <div class="drag-list" id="dragList">
+
+                    <!-- urutan awal diatur oleh JS berdasarkan current_ranks -->
+                    <div class="drag-card" data-key="C1" data-rank="{{ current_ranks.C1 }}" draggable="true">
+                        <span class="drag-handle">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="5" r="1" fill="currentColor"/><circle cx="9" cy="12" r="1" fill="currentColor"/><circle cx="9" cy="19" r="1" fill="currentColor"/><circle cx="15" cy="5" r="1" fill="currentColor"/><circle cx="15" cy="12" r="1" fill="currentColor"/><circle cx="15" cy="19" r="1" fill="currentColor"/></svg>
+                        </span>
+                        <span class="drag-icon drag-icon-price">
+                            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+                        </span>
+                        <span class="drag-info">
+                            <span class="drag-name">Harga</span>
+                        </span>
+                        <span class="drag-rank-badge">1</span>
+                    </div>
+
+                    <div class="drag-card" data-key="C2" data-rank="{{ current_ranks.C2 }}" draggable="true">
+                        <span class="drag-handle">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="5" r="1" fill="currentColor"/><circle cx="9" cy="12" r="1" fill="currentColor"/><circle cx="9" cy="19" r="1" fill="currentColor"/><circle cx="15" cy="5" r="1" fill="currentColor"/><circle cx="15" cy="12" r="1" fill="currentColor"/><circle cx="15" cy="19" r="1" fill="currentColor"/></svg>
+                        </span>
+                        <span class="drag-icon drag-icon-cpu">
+                            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/><line x1="20" y1="9" x2="23" y2="9"/><line x1="20" y1="14" x2="23" y2="14"/><line x1="1" y1="9" x2="4" y2="9"/><line x1="1" y1="14" x2="4" y2="14"/></svg>
+                        </span>
+                        <span class="drag-info">
+                            <span class="drag-name">Prosesor</span>
+                        </span>
+                        <span class="drag-rank-badge">2</span>
+                    </div>
+
+                    <div class="drag-card" data-key="C3" data-rank="{{ current_ranks.C3 }}" draggable="true">
+                        <span class="drag-handle">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="5" r="1" fill="currentColor"/><circle cx="9" cy="12" r="1" fill="currentColor"/><circle cx="9" cy="19" r="1" fill="currentColor"/><circle cx="15" cy="5" r="1" fill="currentColor"/><circle cx="15" cy="12" r="1" fill="currentColor"/><circle cx="15" cy="19" r="1" fill="currentColor"/></svg>
+                        </span>
+                        <span class="drag-icon drag-icon-ram">
+                            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="20" height="10" rx="2"/><path d="M6 7V5M10 7V5M14 7V5M18 7V5M6 17v2M10 17v2M14 17v2M18 17v2"/></svg>
+                        </span>
+                        <span class="drag-info">
+                            <span class="drag-name">RAM</span>
+                        </span>
+                        <span class="drag-rank-badge">3</span>
+                    </div>
+
+                    <div class="drag-card" data-key="C4" data-rank="{{ current_ranks.C4 }}" draggable="true">
+                        <span class="drag-handle">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="5" r="1" fill="currentColor"/><circle cx="9" cy="12" r="1" fill="currentColor"/><circle cx="9" cy="19" r="1" fill="currentColor"/><circle cx="15" cy="5" r="1" fill="currentColor"/><circle cx="15" cy="12" r="1" fill="currentColor"/><circle cx="15" cy="19" r="1" fill="currentColor"/></svg>
+                        </span>
+                        <span class="drag-icon drag-icon-type">
+                            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="18" rx="2"/><line x1="8" y1="21" x2="8" y2="3"/><path d="M5 8h2M5 12h2M5 16h2"/></svg>
+                        </span>
+                        <span class="drag-info">
+                            <span class="drag-name">Storage Type</span>
+                        </span>
+                        <span class="drag-rank-badge">4</span>
+                    </div>
+
+                    <div class="drag-card" data-key="C5" data-rank="{{ current_ranks.C5 }}" draggable="true">
+                        <span class="drag-handle">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="5" r="1" fill="currentColor"/><circle cx="9" cy="12" r="1" fill="currentColor"/><circle cx="9" cy="19" r="1" fill="currentColor"/><circle cx="15" cy="5" r="1" fill="currentColor"/><circle cx="15" cy="12" r="1" fill="currentColor"/><circle cx="15" cy="19" r="1" fill="currentColor"/></svg>
+                        </span>
+                        <span class="drag-icon drag-icon-cap">
+                            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.66 4.03 3 9 3s9-1.34 9-3V5"/><path d="M3 12c0 1.66 4.03 3 9 3s9-1.34 9-3"/></svg>
+                        </span>
+                        <span class="drag-info">
+                            <span class="drag-name">Kapasitas Storage</span>
+                        </span>
+                        <span class="drag-rank-badge">5</span>
+                    </div>
+
+                </div><!-- /drag-list -->
+
+                <p class="priority-note" id="dupWarning" style="display:none">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                    Ranking duplikat terdeteksi — urutkan ulang kartu.
+                </p>
+
+            </div><!-- /priority-panel -->
+        </details>
 
         <button type="submit" class="submit-btn">Cari Rekomendasi</button>
 
     </form>
-
 </section>
+
+<!-- BOBOT YANG DIGUNAKAN + SLIDER (muncul setelah submit) -->
+{% if bobot_display %}
+<section class="bobot-section">
+    <h3>Sesuaikan Bobot SAW</h3>
+    <p class="bobot-drag-hint">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14M4.93 4.93a10 10 0 0 0 0 14.14"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2"/></svg>
+        Geser slider untuk menyesuaikan bobot tiap kriteria, lalu klik <strong>Hitung Ulang</strong>. Bobot dinormalisasi otomatis agar totalnya 1,000.
+    </p>
+
+    <div id="bobotSliders">
+
+        <div class="bobot-slider-row">
+            <div class="bobot-srow-label">
+                <span class="bobot-name">Harga</span>
+            </div>
+            <input type="range" class="bobot-range" data-key="c1"
+                   min="1" max="100" value="{{ bobot_slider_vals.w_c1 }}">
+            <span class="bobot-val" id="val_c1">{{ "%.3f"|format(bobot_display['Harga']) }}</span>
+        </div>
+
+        <div class="bobot-slider-row">
+            <div class="bobot-srow-label">
+                <span class="bobot-name">Prosesor</span>
+            </div>
+            <input type="range" class="bobot-range" data-key="c2"
+                   min="1" max="100" value="{{ bobot_slider_vals.w_c2 }}">
+            <span class="bobot-val" id="val_c2">{{ "%.3f"|format(bobot_display['Prosesor']) }}</span>
+        </div>
+
+        <div class="bobot-slider-row">
+            <div class="bobot-srow-label">
+                <span class="bobot-name">RAM</span>
+            </div>
+            <input type="range" class="bobot-range" data-key="c3"
+                   min="1" max="100" value="{{ bobot_slider_vals.w_c3 }}">
+            <span class="bobot-val" id="val_c3">{{ "%.3f"|format(bobot_display['RAM']) }}</span>
+        </div>
+
+        <div class="bobot-slider-row">
+            <div class="bobot-srow-label">
+                <span class="bobot-name">Storage Type</span>
+            </div>
+            <input type="range" class="bobot-range" data-key="c4"
+                   min="1" max="100" value="{{ bobot_slider_vals.w_c4 }}">
+            <span class="bobot-val" id="val_c4">{{ "%.3f"|format(bobot_display['Storage Type']) }}</span>
+        </div>
+
+        <div class="bobot-slider-row">
+            <div class="bobot-srow-label">
+                <span class="bobot-name">Kapasitas Storage</span>
+            </div>
+            <input type="range" class="bobot-range" data-key="c5"
+                   min="1" max="100" value="{{ bobot_slider_vals.w_c5 }}">
+            <span class="bobot-val" id="val_c5">{{ "%.3f"|format(bobot_display['Kapasitas Storage']) }}</span>
+        </div>
+
+    </div><!-- /bobotSliders -->
+
+    <div class="bobot-footer">
+        <p class="bobot-note">Bobot awal dari prioritas: w = (n+1−rank)/(n×(n+1)/2) &nbsp;|&nbsp; SAW 60% + CBF 40%</p>
+        <button type="button" id="bobotRecalcBtn" class="bobot-recalc-btn">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+            Hitung Ulang
+        </button>
+    </div>
+</section>
+{% endif %}
 
 <!-- HASIL -->
 {% if recommendations %}
 <section class="result-section">
-
     <h2>Top 10 Rekomendasi</h2>
-
-    <div class="weights-used">
-        <span class="weights-label">Bobot yang digunakan:</span>
-        <span class="weight-chip saw">SAW 60%</span>
-        <span class="weight-chip cbf">CBF 40%</span>
-    </div>
 
     <div class="card-container">
         {% for item in recommendations %}
         <div class="result-card">
             <div class="badge">Rank #{{ item.Rank }}</div>
             <h3>{{ item.Product }}</h3>
-            <p><strong>Processor:</strong> {{ item.Processor_Group }}</p>
-            <p><strong>RAM:</strong> {{ item.RAM }} GB</p>
-            <p><strong>Storage:</strong> {{ item.Storage_Size }} GB {{ item.Storage_Type }}</p>
-            <p><strong>Harga:</strong> Rp {{ "{:,.0f}".format(item.Price) }}</p>
+            <div class="spec-tags">
+                <span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/><line x1="20" y1="9" x2="23" y2="9"/><line x1="20" y1="14" x2="23" y2="14"/><line x1="1" y1="9" x2="4" y2="9"/><line x1="1" y1="14" x2="4" y2="14"/></svg> {{ item.Processor_Group }}</span>
+                <span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="20" height="10" rx="2"/><path d="M6 7V5M10 7V5M14 7V5M18 7V5M6 17v2M10 17v2M14 17v2M18 17v2"/></svg> {{ item.RAM }} GB</span>
+                <span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="18" rx="2"/><line x1="8" y1="21" x2="8" y2="3"/><path d="M5 8h2M5 12h2M5 16h2"/></svg> {{ item.Storage_Type }}</span>
+                <span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.66 4.03 3 9 3s9-1.34 9-3V5"/><path d="M3 12c0 1.66 4.03 3 9 3s9-1.34 9-3"/></svg> {{ item.Storage_Size }} GB</span>
+            </div>
+            <p class="price">Rp {{ "{:,.0f}".format(item.Price) }}</p>
             <div class="score-row">
-                <span class="score-chip">SAW: {{ "%.4f"|format(item.SAW_Score) }}</span>
-                <span class="score-chip">CBF: {{ "%.4f"|format(item.CBF_Score) }}</span>
-                <span class="score-chip">Hybrid: {{ "%.4f"|format(item.Hybrid_Score) }}</span>
+                <span class="score-chip saw">SAW {{ "%.4f"|format(item.SAW_Score) }}</span>
+                <span class="score-chip cbf">CBF {{ "%.4f"|format(item.CBF_Score) }}</span>
+                <span class="score-chip hybrid">Hybrid {{ "%.4f"|format(item.Hybrid_Score) }}</span>
             </div>
         </div>
         {% endfor %}
     </div>
-
 </section>
 {% endif %}
 
-<!-- RATING -->
-<!-- <section class="rating-section">
-    <h2>Berikan Penilaian</h2>
-    <div class="stars">★★★★★</div>
-    <p>Masukan pengguna membantu meningkatkan kualitas rekomendasi.</p>
-</section>
--->
-
 <!-- FOOTER -->
 <footer id="about">
-    <h3> © 2026 LaptopRec | Pregorian Purwacahyani</h3>
+    <p>© 2026 LaptopRec &nbsp;|&nbsp; Pregorian Purwacahyani &nbsp;|&nbsp; D4 Teknik Informatika – Universitas Airlangga</p>
 </footer>
+
+<!-- ===== DATA PRESET KATEGORI DARI BACKEND (BARU) ===== -->
+<script id="kategoriPresetsData" type="application/json">{{ kategori_presets_json | safe }}</script>
+
+<!-- ===== JS PRESET KATEGORI (BARU, self-contained) ===== -->
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    var dataEl = document.getElementById('kategoriPresetsData');
+    var group  = document.getElementById('kategoriBtnGroup');
+    if (!dataEl || !group) return;
+
+    var PRESETS = JSON.parse(dataEl.textContent);
+    var form    = document.getElementById('rec-form');
+    var hidden  = document.getElementById('kategoriInput');
+    var hint    = document.getElementById('kategoriHint');
+
+    function setSelect(name, value) {
+        var el = form.querySelector('[name="' + name + '"]');
+        if (el) el.value = value;
+    }
+
+    // Terapkan ranks preset: isi hidden input + urutkan ulang kartu drag
+    function applyRanks(ranks) {
+        Object.keys(ranks).forEach(function (key) {
+            var input = document.getElementById('rank_' + key.toLowerCase());
+            if (input) input.value = ranks[key];
+            var card = document.querySelector('.drag-card[data-key="' + key + '"]');
+            if (card) card.dataset.rank = ranks[key];
+        });
+
+        var list = document.getElementById('dragList');
+        if (!list) return;
+        var cards = Array.prototype.slice.call(list.querySelectorAll('.drag-card'));
+        cards.sort(function (a, b) {
+            return parseInt(a.dataset.rank) - parseInt(b.dataset.rank);
+        });
+        cards.forEach(function (el, i) {
+            list.appendChild(el);
+            var badge = el.querySelector('.drag-rank-badge');
+            if (badge) badge.textContent = i + 1;
+        });
+    }
+
+    function clearActive() {
+        group.querySelectorAll('.kategori-btn').forEach(function (b) {
+            b.classList.remove('active');
+        });
+    }
+
+    group.addEventListener('click', function (e) {
+        var btn = e.target.closest('.kategori-btn');
+        if (!btn) return;
+
+        // Tombol reset: kosongkan kategori & preferensi
+        if (btn.id === 'kategoriReset') {
+            clearActive();
+            hidden.value = '';
+            setSelect('processor', '');
+            setSelect('ram_range', '');
+            setSelect('storage_type', '');
+            setSelect('storage_range', '');
+            applyRanks({ C1: 1, C2: 2, C3: 3, C4: 4, C5: 5 });
+            if (hint) hint.style.display = 'none';
+            return;
+        }
+
+        var key    = btn.dataset.kategori;
+        var preset = PRESETS[key];
+        if (!preset) return;
+
+        clearActive();
+        btn.classList.add('active');
+        hidden.value = key;
+
+        // Isi preferensi CBF sesuai preset
+        setSelect('processor',     preset.prefs.processor);
+        setSelect('ram_range',     preset.prefs.ram_range);
+        setSelect('storage_type',  preset.prefs.storage_type);
+        setSelect('storage_range', preset.prefs.storage_range);
+
+        // Terapkan urutan prioritas SAW sesuai preset
+        applyRanks(preset.ranks);
+
+        if (hint) hint.style.display = 'block';
+
+        // Buka panel prioritas agar user melihat perubahan urutan
+        var details = document.querySelector('.priority-wrapper');
+        if (details) details.open = true;
+    });
+});
+</script>
 
 </body>
 </html>

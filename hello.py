@@ -2,6 +2,7 @@ from flask import Flask, render_template, request, redirect, url_for, session, f
 import pandas as pd
 import numpy as np
 import sqlite3
+import json
 from werkzeug.security import generate_password_hash, check_password_hash
 
 app = Flask(__name__)
@@ -61,7 +62,69 @@ storage_range_list = ["256-512", "512-1024", "1024+"]
 RAM_MAP     = {"4-8": 8,   "8-16": 16,   "16-32": 32,  "32+": 64}
 STORAGE_MAP = {"256-512": 512, "512-1024": 1024, "1024+": 2048}
 
-W = np.array([0.28, 0.22, 0.17, 0.17, 0.16])
+# Ranking default (jika user tidak mengubah)
+DEFAULT_RANKS = {'C1': 1, 'C2': 2, 'C3': 3, 'C4': 4, 'C5': 5}
+
+# =====================================
+# BARU: PRESET KATEGORI PENGGUNAAN
+# =====================================
+# Preset spesifikasi & prioritas per kategori disusun berdasarkan
+# panduan pembelian dari media/vendor terpercaya:
+#   - Gaming        : Intel, "How to Pick the Best Gaming Laptop"
+#                     (Core i7/Ryzen 7 ke atas, RAM 16 GB, SSD)
+#   - Office        : Microsoft Windows Laptop Buying Guide
+#                     (RAM 16 GB & SSD 512 GB sebagai baseline produktivitas)
+#   - Pendidikan    : Best Buy / Cornell student laptop guide
+#                     (Core i5/Ryzen 5, RAM 8 GB, SSD 256-512 GB)
+#   - Entertainment : Intel "Best Laptop for Video Editing" & Lenovo
+#                     (Core i7/Ryzen 7, RAM 16 GB, SSD >= 512 GB)
+#
+# Struktur:
+#   ranks : urutan prioritas kriteria SAW (1 = paling penting)
+#   prefs : preferensi spesifikasi awal (mengisi form CBF)
+
+KATEGORI_PRESETS = {
+    'gaming': {
+        'label': 'Gaming',
+        'ranks': {'C1': 5, 'C2': 1, 'C3': 2, 'C4': 4, 'C5': 3},
+        'prefs': {
+            'processor': 'Intel Core i7',
+            'ram_range': '16-32',
+            'storage_type': 'SSD',
+            'storage_range': '512-1024',
+        },
+    },
+    'office': {
+        'label': 'Office / Perkantoran',
+        'ranks': {'C1': 1, 'C2': 3, 'C3': 2, 'C4': 4, 'C5': 5},
+        'prefs': {
+            'processor': 'Intel Core i5',
+            'ram_range': '8-16',
+            'storage_type': 'SSD',
+            'storage_range': '256-512',
+        },
+    },
+    'pendidikan': {
+        'label': 'Pendidikan / Pelajar',
+        'ranks': {'C1': 1, 'C2': 2, 'C3': 3, 'C4': 4, 'C5': 5},
+        'prefs': {
+            'processor': 'Intel Core i5',
+            'ram_range': '4-8',
+            'storage_type': 'SSD',
+            'storage_range': '256-512',
+        },
+    },
+    'entertainment': {
+        'label': 'Entertainment / Multimedia',
+        'ranks': {'C1': 4, 'C2': 1, 'C3': 2, 'C4': 5, 'C5': 3},
+        'prefs': {
+            'processor': 'Intel Core i7',
+            'ram_range': '16-32',
+            'storage_type': 'SSD',
+            'storage_range': '512-1024',
+        },
+    },
+}
 
 # =====================================
 # HELPER DATABASE
@@ -73,10 +136,26 @@ def get_db():
     return conn
 
 # =====================================
+# HITUNG BOBOT DARI RANKING USER
+# =====================================
+
+def hitung_bobot(ranks):
+    n = 5
+    denom = n * (n + 1) / 2  # = 15
+    W = np.array([
+        (n + 1 - ranks['C1']) / denom,
+        (n + 1 - ranks['C2']) / denom,
+        (n + 1 - ranks['C3']) / denom,
+        (n + 1 - ranks['C4']) / denom,
+        (n + 1 - ranks['C5']) / denom,
+    ])
+    return W
+
+# =====================================
 # FUNGSI SAW
 # =====================================
 
-def hitung_saw(data):
+def hitung_saw(data, W):
     d = data.copy()
     r1 = C1_MIN / d['C1']
     r2 = d['C2'] / C2_MAX
@@ -110,7 +189,24 @@ def hitung_cbf(data, user_prefs):
 # =====================================
 
 def recommend_laptop(processor=None, storage_type=None,
-                     ram_range=None, storage_range=None, budget=None):
+                     ram_range=None, storage_range=None, budget=None,
+                     ranks=None, weights=None):
+    """
+    weights: list/array 5 nilai (sudah dinormalisasi, sum≈1) — prioritas dari slider.
+             Jika None, gunakan ranks untuk hitung_bobot().
+    """
+    if weights is not None:
+        W = np.array(weights, dtype=float)
+        s = W.sum()
+        if s > 0:
+            W = W / s          # pastikan sum=1.000
+        else:
+            W = hitung_bobot(DEFAULT_RANKS)
+    else:
+        if ranks is None:
+            ranks = DEFAULT_RANKS
+        W = hitung_bobot(ranks)
+
     data = df.copy()
     if budget:
         try:
@@ -118,9 +214,12 @@ def recommend_laptop(processor=None, storage_type=None,
             data = data[data['C1'] <= budget_val]
         except (ValueError, TypeError):
             pass
+
     if len(data) == 0:
-        return []
-    data = hitung_saw(data)
+        return [], W
+
+    data = hitung_saw(data, W)
+
     user_prefs = {}
     if processor and processor in processor_score:
         user_prefs['C2'] = processor_score[processor]
@@ -130,14 +229,16 @@ def recommend_laptop(processor=None, storage_type=None,
         user_prefs['C4'] = storage_score[storage_type]
     if storage_range and storage_range in STORAGE_MAP:
         user_prefs['C5'] = STORAGE_MAP[storage_range]
+
     data = hitung_cbf(data, user_prefs)
     data['Hybrid_Score'] = 0.6 * data['SAW_Score'] + 0.4 * data['CBF_Score']
+
     hasil = (
         data.sort_values('Hybrid_Score', ascending=False)
         .head(10).reset_index(drop=True)
     )
     hasil['Rank'] = hasil.index + 1
-    return hasil.to_dict(orient='records')
+    return hasil.to_dict(orient='records'), W
 
 # =====================================
 # ROUTE UTAMA
@@ -146,21 +247,123 @@ def recommend_laptop(processor=None, storage_type=None,
 @app.route("/", methods=["GET", "POST"])
 def index():
     recommendations = []
+    bobot_display   = None
+    bobot_slider_vals = None
+    current_ranks   = DEFAULT_RANKS.copy()
+
+    # Nilai form default (kosong) — diisi ulang setelah POST agar dropdown tidak reset
+    form_values = {
+        'processor'   : '',
+        'ram_range'   : '',
+        'storage_type': '',
+        'storage_range': '',
+        'budget'      : '',
+        'kategori'    : '',   # BARU: kategori penggunaan yang dipilih
+    }
+
     if request.method == "POST":
-        recommendations = recommend_laptop(
-            processor     = request.form.get("processor")     or None,
-            storage_type  = request.form.get("storage_type")  or None,
-            ram_range     = request.form.get("ram_range")     or None,
-            storage_range = request.form.get("storage_range") or None,
-            budget        = request.form.get("budget")        or None,
-        )
+        # Simpan nilai filter yang dikirim user agar template bisa me-restore pilihan
+        form_values = {
+            'processor'    : request.form.get('processor',    ''),
+            'ram_range'    : request.form.get('ram_range',    ''),
+            'storage_type' : request.form.get('storage_type', ''),
+            'storage_range': request.form.get('storage_range',''),
+            'budget'       : request.form.get('budget',       ''),
+            'kategori'     : request.form.get('kategori',     ''),  # BARU
+        }
+
+        # ── Cek apakah ada custom weights dari slider ──────────────────────
+        raw_w = []
+        has_custom_weights = False
+        for i in range(1, 6):
+            v_str = request.form.get(f'w_c{i}', '').strip()
+            if v_str:
+                has_custom_weights = True
+            try:
+                raw_w.append(max(0.001, float(v_str or 0)))
+            except ValueError:
+                raw_w.append(0.001)
+
+        if has_custom_weights and sum(raw_w) > 0:
+            # Mode slider: pakai custom weights, normalisasi
+            total_raw = sum(raw_w)
+            custom_weights = [v / total_raw for v in raw_w]
+
+            recommendations, W = recommend_laptop(
+                processor     = form_values['processor']     or None,
+                storage_type  = form_values['storage_type']  or None,
+                ram_range     = form_values['ram_range']     or None,
+                storage_range = form_values['storage_range'] or None,
+                budget        = form_values['budget']        or None,
+                weights       = custom_weights,
+            )
+            bobot_slider_vals = {f'w_c{i+1}': max(1, int(round(raw_w[i]))) for i in range(5)}
+
+        else:
+            # Mode drag-and-drop priority cards: pakai ranks
+            try:
+                ranks = {
+                    'C1': int(request.form.get("rank_c1", 1)),
+                    'C2': int(request.form.get("rank_c2", 2)),
+                    'C3': int(request.form.get("rank_c3", 3)),
+                    'C4': int(request.form.get("rank_c4", 4)),
+                    'C5': int(request.form.get("rank_c5", 5)),
+                }
+            except (ValueError, TypeError):
+                ranks = DEFAULT_RANKS.copy()
+
+            if len(set(ranks.values())) != 5:
+                flash("Setiap kriteria harus memiliki urutan prioritas yang berbeda (1-5).", "error")
+                return render_template(
+                    "index.html",
+                    processor_list     = processor_list,
+                    storage_type_list  = storage_type_list,
+                    ram_range_list     = ram_range_list,
+                    storage_range_list = storage_range_list,
+                    kategori_presets   = KATEGORI_PRESETS,
+                    kategori_presets_json = json.dumps(KATEGORI_PRESETS),
+                    recommendations    = [],
+                    bobot_display      = None,
+                    bobot_slider_vals  = None,
+                    current_ranks      = ranks,
+                    form_values        = form_values,
+                    user               = session.get("username"),
+                )
+
+            current_ranks = ranks
+
+            recommendations, W = recommend_laptop(
+                processor     = form_values['processor']     or None,
+                storage_type  = form_values['storage_type']  or None,
+                ram_range     = form_values['ram_range']     or None,
+                storage_range = form_values['storage_range'] or None,
+                budget        = form_values['budget']        or None,
+                ranks         = ranks,
+            )
+            # Derive slider values dari W yang dihitung (untuk init slider pertama kali)
+            bobot_slider_vals = {f'w_c{i+1}': max(1, round(float(W[i]) * 100)) for i in range(5)}
+
+        bobot_display = {
+            'Harga'            : round(float(W[0]), 3),
+            'Prosesor'         : round(float(W[1]), 3),
+            'RAM'              : round(float(W[2]), 3),
+            'Storage Type'     : round(float(W[3]), 3),
+            'Kapasitas Storage': round(float(W[4]), 3),
+        }
+
     return render_template(
         "index.html",
         processor_list     = processor_list,
         storage_type_list  = storage_type_list,
         ram_range_list     = ram_range_list,
         storage_range_list = storage_range_list,
+        kategori_presets   = KATEGORI_PRESETS,
+        kategori_presets_json = json.dumps(KATEGORI_PRESETS),
         recommendations    = recommendations,
+        bobot_display      = bobot_display,
+        bobot_slider_vals  = bobot_slider_vals if bobot_display else None,
+        current_ranks      = current_ranks,
+        form_values        = form_values,
         user               = session.get("username"),
     )
 
